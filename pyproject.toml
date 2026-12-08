@@ -1,0 +1,41 @@
+[project]
+name = "hpc-status-mcp"
+version = "0.1.0"
+description = "MCP server for public HPC facility status: NERSC Superfacility API, OLCF S3M and DOE IRI status endpoints"
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+keywords = ["hpc", "mcp", "nersc", "olcf", "status", "superfacility"]
+authors = [
+    { name = "Seva", email = "seva@sevatech.com" }
+]
+requires-python = ">=3.12"
+classifiers = [
+    "Topic :: System :: Monitoring",
+    "Intended Audience :: System Administrators",
+    "Intended Audience :: Science/Research",
+]
+dependencies = [
+    "fastmcp>=4.2,<5",
+    "httpx>=0.28.1",
+]
+
+[project.scripts]
+hpc-status-mcp = "hpc_status_mcp.__main__:main"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "respx>=0.23.1",
+]

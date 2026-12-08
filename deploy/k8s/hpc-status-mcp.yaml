@@ -1,0 +1,74 @@
+# hpc-status-mcp as a small shared service. It needs outbound HTTPS to api.nersc.gov and
+# s3m.olcf.ornl.gov, no Secrets and no Kubernetes API access.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hpc-status
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hpc-status-mcp
+  namespace: hpc-status
+automountServiceAccountToken: false   # it never talks to the Kubernetes API
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hpc-status-mcp
+  namespace: hpc-status
+  labels: {app.kubernetes.io/name: hpc-status-mcp}
+spec:
+  replicas: 1   # the cache is per pod; one replica keeps upstream traffic minimal
+  selector:
+    matchLabels: {app.kubernetes.io/name: hpc-status-mcp}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: hpc-status-mcp}
+    spec:
+      serviceAccountName: hpc-status-mcp
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: mcp
+          image: hpc-status-mcp:0.1.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: HPC_STATUS_FACILITIES, value: "nersc,olcf"}
+            - {name: HPC_STATUS_CACHE_TTL, value: "60"}
+            # Host names clients use to reach the server (DNS-rebinding protection). Edit for your network.
+            - {name: MCP_ALLOWED_HOSTS, value: "localhost,127.0.0.1"}
+          ports:
+            - {name: http, containerPort: 8000}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http, httpHeaders: [{name: Host, value: localhost}]}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: http, httpHeaders: [{name: Host, value: localhost}]}
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 20m, memory: 96Mi}
+            limits: {cpu: 250m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hpc-status-mcp
+  namespace: hpc-status
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: hpc-status-mcp}
+  ports:
+    - {name: http, port: 8000, targetPort: http}
