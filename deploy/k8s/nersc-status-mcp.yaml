@@ -1,32 +1,32 @@
-# hpc-status-mcp as a small shared service. It needs outbound HTTPS to api.nersc.gov and
+# nersc-status-mcp as a small shared service. It needs outbound HTTPS to api.nersc.gov and
 # s3m.olcf.ornl.gov, no Secrets and no Kubernetes API access.
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: hpc-status
+  name: nersc-status
 ---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: hpc-status-mcp
-  namespace: hpc-status
+  name: nersc-status-mcp
+  namespace: nersc-status
 automountServiceAccountToken: false   # it never talks to the Kubernetes API
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: hpc-status-mcp
-  namespace: hpc-status
-  labels: {app.kubernetes.io/name: hpc-status-mcp}
+  name: nersc-status-mcp
+  namespace: nersc-status
+  labels: {app.kubernetes.io/name: nersc-status-mcp}
 spec:
   replicas: 1   # the cache is per pod; one replica keeps upstream traffic minimal
   selector:
-    matchLabels: {app.kubernetes.io/name: hpc-status-mcp}
+    matchLabels: {app.kubernetes.io/name: nersc-status-mcp}
   template:
     metadata:
-      labels: {app.kubernetes.io/name: hpc-status-mcp}
+      labels: {app.kubernetes.io/name: nersc-status-mcp}
     spec:
-      serviceAccountName: hpc-status-mcp
+      serviceAccountName: nersc-status-mcp
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -34,11 +34,11 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: mcp
-          image: hpc-status-mcp:0.1.0
+          image: nersc-status-mcp:0.1.0
           imagePullPolicy: IfNotPresent
           env:
-            - {name: HPC_STATUS_FACILITIES, value: "nersc,olcf"}
-            - {name: HPC_STATUS_CACHE_TTL, value: "60"}
+            - {name: NERSC_STATUS_FACILITIES, value: "nersc,olcf"}
+            - {name: NERSC_STATUS_CACHE_TTL, value: "60"}
             # Host names clients use to reach the server (DNS-rebinding protection). Edit for your network.
             - {name: MCP_ALLOWED_HOSTS, value: "localhost,127.0.0.1"}
           ports:
@@ -65,10 +65,10 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: hpc-status-mcp
-  namespace: hpc-status
+  name: nersc-status-mcp
+  namespace: nersc-status
 spec:
   type: ClusterIP
-  selector: {app.kubernetes.io/name: hpc-status-mcp}
+  selector: {app.kubernetes.io/name: nersc-status-mcp}
   ports:
     - {name: http, port: 8000, targetPort: http}

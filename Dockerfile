@@ -12,4 +12,4 @@ COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
 USER 65532:65532
 EXPOSE 8000
-ENTRYPOINT ["hpc-status-mcp", "--http", "--host", "0.0.0.0", "--port", "8000"]
+ENTRYPOINT ["nersc-status-mcp", "--http", "--host", "0.0.0.0", "--port", "8000"]

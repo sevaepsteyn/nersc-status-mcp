@@ -6,9 +6,9 @@ import httpx
 import pytest
 from fastmcp import Client
 
-from hpc_status_mcp.client import GetClient, UpstreamError
-from hpc_status_mcp.config import NERSC_URL, OLCF_URL, Config
-from hpc_status_mcp.server import build_facilities, create_server
+from nersc_status_mcp.client import GetClient, UpstreamError
+from nersc_status_mcp.config import NERSC_URL, OLCF_URL, Config
+from nersc_status_mcp.server import build_facilities, create_server
 
 from .conftest import NOW, make_cfg
 
@@ -22,13 +22,13 @@ async def call(server, tool, **args):
 async def test_tools_listed_read_only(server):
     async with Client(server) as c:
         tools = await c.list_tools()
-    assert {t.name for t in tools} == {"hpc_status_overview", "hpc_facilities_list", "hpc_systems_list",
-                                       "hpc_system_get", "hpc_outages_search", "hpc_api_get"}
+    assert {t.name for t in tools} == {"nersc_status_overview", "nersc_facilities_list", "nersc_systems_list",
+                                       "nersc_system_get", "nersc_outages_search", "nersc_api_get"}
     assert all(t.annotations.read_only_hint for t in tools)
 
 
 async def test_overview(server):
-    err, out = await call(server, "hpc_status_overview")
+    err, out = await call(server, "nersc_status_overview")
     assert not err, out
     by = {f["facility"]: f for f in out["facilities"]}
     assert set(by) == {"nersc", "olcf", "esnet"}
@@ -48,7 +48,7 @@ async def test_overview(server):
 
 
 async def test_system_get_perlmutter(server):
-    err, out = await call(server, "hpc_system_get", facility="nersc", name="Perlmutter")
+    err, out = await call(server, "nersc_system_get", facility="nersc", name="Perlmutter")
     assert not err, out
     assert out["system"]["status"] == "up" and out["system"]["facility_status"] == "active"
     s = out["scheduled"]
@@ -65,23 +65,23 @@ async def test_system_get_perlmutter(server):
 
 
 async def test_system_get_olcf_has_no_history(server):
-    err, out = await call(server, "hpc_system_get", facility="olcf", name="frontier")
+    err, out = await call(server, "nersc_system_get", facility="olcf", name="frontier")
     assert not err, out
     assert out["scheduled"][0]["kind"] == "planned" and out["scheduled"][0]["impact"] == "down"
     assert "does not publish" in out["history"] and out["scheduled_horizon_days"] == 10
 
 
 async def test_system_name_matching(server):
-    err, out = await call(server, "hpc_system_get", facility="nersc", name="authentication_service")
+    err, out = await call(server, "nersc_system_get", facility="nersc", name="authentication_service")
     assert not err and out["system"]["name"] == "authentication_servi"
-    err, msg = await call(server, "hpc_system_get", facility="nersc", name="perlmuter")
+    err, msg = await call(server, "nersc_system_get", facility="nersc", name="perlmuter")
     assert err and "Did you mean: perlmutter" in msg
-    err, msg = await call(server, "hpc_system_get", facility="ornl", name="x")
+    err, msg = await call(server, "nersc_system_get", facility="ornl", name="x")
     assert err and "Configured: nersc, olcf, esnet" in msg
 
 
 async def test_outages_past_search(server):
-    err, out = await call(server, "hpc_outages_search", system="perlmutter", when="past",
+    err, out = await call(server, "nersc_outages_search", system="perlmutter", when="past",
                           start="now-180days", text="maintenance", limit=3)
     assert not err, out
     assert out["returned"] == 3 and "next_offset" in out
@@ -92,25 +92,25 @@ async def test_outages_past_search(server):
 
 
 async def test_outages_upcoming_window(server):
-    err, out = await call(server, "hpc_outages_search", when="upcoming", end="now+3days")
+    err, out = await call(server, "nersc_outages_search", when="upcoming", end="now+3days")
     assert not err, out
     assert [(o["facility"], o["systems"][0]) for o in out["items"]] == [("nersc", "archive"), ("olcf", "frontier")]
-    err, msg = await call(server, "hpc_outages_search", start="last tuesday")
+    err, msg = await call(server, "nersc_outages_search", start="last tuesday")
     assert err and "now-30days" in msg
 
 
 async def test_systems_list_filters(server):
-    err, out = await call(server, "hpc_systems_list", facility="nersc", type="filesystem")
+    err, out = await call(server, "nersc_systems_list", facility="nersc", type="filesystem")
     assert not err and out["total"] == 5
-    err, out = await call(server, "hpc_systems_list", status="not_up")
+    err, out = await call(server, "nersc_systems_list", status="not_up")
     assert not err and all(s["status"] != "up" for s in out["items"])
 
 
 async def test_raw_get_allowlist(server, upstream):
-    err, out = await call(server, "hpc_api_get", facility="nersc", path="/status/notes")
+    err, out = await call(server, "nersc_api_get", facility="nersc", path="/status/notes")
     assert not err and out["data"] == [[]]
     for bad in ("/compute/jobs/perlmutter", "/status/../account", "/utilities/ls/perlmutter/x", "https://evil/"):
-        err, msg = await call(server, "hpc_api_get", facility="nersc", path=bad)
+        err, msg = await call(server, "nersc_api_get", facility="nersc", path=bad)
         assert err and "not allowed" in msg, bad
     assert {c.request.method for c in upstream.calls} == {"GET"}
 
@@ -119,7 +119,7 @@ async def test_one_facility_down_others_answer(upstream):
     upstream.get(OLCF_URL + "/status").mock(return_value=httpx.Response(503, text="maintenance"))
     cfg = make_cfg()
     srv = create_server(cfg, build_facilities(cfg), now=lambda: NOW)
-    err, out = await call(srv, "hpc_status_overview")
+    err, out = await call(srv, "nersc_status_overview")
     assert not err
     assert "olcf" in out["unreachable"] and "HTTP 503" in out["unreachable"]["olcf"]
     assert {f["facility"] for f in out["facilities"]} == {"nersc", "esnet"}
@@ -143,17 +143,17 @@ async def test_cache_and_stale(upstream):
 
 
 def test_config_iri(monkeypatch):
-    monkeypatch.setenv("HPC_STATUS_IRI", "alcf=https://alcf.example/api/v1/")
-    monkeypatch.setenv("HPC_STATUS_FACILITIES", "nersc")
+    monkeypatch.setenv("NERSC_STATUS_IRI", "alcf=https://alcf.example/api/v1/")
+    monkeypatch.setenv("NERSC_STATUS_FACILITIES", "nersc")
     cfg = Config.from_env()
     assert cfg.facilities == ("nersc",) and cfg.iri == {"alcf": "https://alcf.example/api/v1"}
-    monkeypatch.setenv("HPC_STATUS_IRI", "nersc=https://x")
+    monkeypatch.setenv("NERSC_STATUS_IRI", "nersc=https://x")
     with pytest.raises(SystemExit):
         Config.from_env()
 
 
 async def test_host_header_guard(upstream):
-    from hpc_status_mcp.__main__ import build_http_app
+    from nersc_status_mcp.__main__ import build_http_app
 
     cfg = make_cfg(allowed_hosts=["mcp.example.org"])
     app = build_http_app(create_server(cfg, build_facilities(cfg)), cfg)
@@ -166,7 +166,7 @@ async def test_host_header_guard(upstream):
 
 
 async def test_contradictory_times_flagged(server):
-    err, out = await call(server, "hpc_outages_search", facility="nersc", system="thinlinc", when="past",
+    err, out = await call(server, "nersc_outages_search", facility="nersc", system="thinlinc", when="past",
                           start="2026-12-04", end="2026-12-05", response_format="detailed")
     assert not err, out
     [o] = out["items"]
@@ -175,10 +175,10 @@ async def test_contradictory_times_flagged(server):
 
 
 async def test_iri_facility(server):
-    err, out = await call(server, "hpc_systems_list", facility="esnet", limit=3, response_format="detailed")
+    err, out = await call(server, "nersc_systems_list", facility="esnet", limit=3, response_format="detailed")
     assert not err, out
     assert out["total"] == 20 and out["items"][0]["name"] == "login" and out["items"][0]["status"] == "up"
-    err, out = await call(server, "hpc_outages_search", facility="esnet", when="any", include_cancelled=True,
+    err, out = await call(server, "nersc_outages_search", facility="esnet", when="any", include_cancelled=True,
                           response_format="detailed")
     assert not err, out
     by = {o["title"]: o for o in out["items"]}
@@ -186,3 +186,23 @@ async def test_iri_facility(server):
     assert by["DTNs down"]["systems"] == ["dtns"] and by["DTNs down"]["state"] == "active"
     assert by["Startup"]["systems"][:2] == ["service_now", "global_common"]
     assert by["Gitlab update"]["state"] == "completed"
+
+
+async def test_oversized_and_non_json_responses(upstream):
+    from nersc_status_mcp import client as client_mod
+
+    c = GetClient(NERSC_URL, re.compile(r"/status(/.*)?"), "NERSC", ttl=0, stale_max=0, timeout=5)
+    upstream.get(NERSC_URL + "/status/big").mock(
+        return_value=httpx.Response(200, content=b"[" + b"0," * (client_mod.MAX_BYTES // 2 + 10) + b"0]"))
+    with pytest.raises(UpstreamError, match="more than"):
+        await c.get("/status/big")
+    upstream.get(NERSC_URL + "/status/html").mock(return_value=httpx.Response(200, text="<html>"))
+    with pytest.raises(UpstreamError, match="non-JSON"):
+        await c.get("/status/html")
+
+
+def test_allowed_hosts_default_and_wildcard(monkeypatch):
+    monkeypatch.delenv("MCP_ALLOWED_HOSTS", raising=False)
+    assert Config.from_env().allowed_hosts == ["localhost", "127.0.0.1", "[::1]"]
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "*")
+    assert Config.from_env().allowed_hosts == []

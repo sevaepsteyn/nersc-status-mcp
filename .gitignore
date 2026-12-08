@@ -5,7 +5,8 @@ __pycache__/
 dist/
 build/
 *.egg-info/
+.env
+.DS_Store
 # never commit credentials
 *.key
-tokens.json
-lab-token
+*.pem

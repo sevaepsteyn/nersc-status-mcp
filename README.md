@@ -1,142 +1,127 @@
-# hpc-status-mcp
+# nersc-status-mcp
 
 An [MCP](https://modelcontextprotocol.io) server that lets AI assistants (Claude Desktop, Claude Code,
-any MCP client) answer "is Perlmutter up?", "when is the next Frontier maintenance?" or "how often was
-the NERSC archive down this quarter?" from the **public** status APIs of HPC facilities. You don't
-need an account, and the server holds no credentials.
+any MCP client) answer questions about **NERSC system status** from the public part of the
+[Superfacility API](https://docs.nersc.gov/services/sfapi/):
 
-| Facility | API | Public endpoints used |
-|---|---|---|
-| NERSC | [Superfacility API](https://docs.nersc.gov/services/sfapi/) v1.2 | `/status`, `/status/outages` (plus `/status/notes` and `/meta/*` via `hpc_api_get`) |
-| OLCF | [S3M Status API](https://docs.olcf.ornl.gov/services_and_applications/s3m/api/status.html) v1alpha | `/status`, `/status/downtimes`, `/status/downtimes/upcoming` |
-| Sites speaking the [DOE IRI Facility API](https://github.com/doe-iri/iri-facility-api-python) | IRI v1 | `/status/resources`, `/status/incidents`. **Experimental:** no public deployment yet; built against the reference examples |
+- "Is Perlmutter up?"
+- "When is the next maintenance, and how long will it take?"
+- "How often was the HPSS archive down this quarter?"
 
-- **One vocabulary.** Every facility maps to IRI-style terms. System status is `up|degraded|down|unknown`,
-  and outage state is `planned|active|completed|cancelled`. Times are UTC. `facility_status` keeps the
-  facility's own word.
-- **Read-only, allowlisted.** The HTTP client only sends GET, and only to status/meta paths under the
-  configured base URLs. The server cannot be used as a general proxy.
-- **Polite.** Responses are cached (60 s by default). Concurrent requests share one upstream fetch.
-  When a facility is unreachable, cached data is served and marked stale.
-- **Honest about the data.** Known upstream quirks are flagged instead of being hidden (see below).
+You don't need a NERSC account, and the server holds no credentials.
+
+It also reads OLCF's public [S3M status API](https://docs.olcf.ornl.gov/services_and_applications/s3m/api/status.html)
+(Frontier and other systems). Experimental support covers sites that implement the
+[DOE IRI Facility API](https://github.com/doe-iri/iri-facility-api-python). All of them map to one
+vocabulary, so the same questions work across facilities.
+
+```text
+You:    Is Perlmutter OK right now? I want to run a big job this week.
+Claude: (nersc_system_get facility=nersc name=perlmutter)
+        Perlmutter has an open "Perlmutter - Degraded" outage that started 30 minutes ago
+        (engineers are investigating). NERSC's status field still says "active", but it often lags
+        the outage records. The next scheduled maintenance is Dec 16, 06:00-22:00 Pacific, in
+        7 days, so plan for your job to finish before then.
+```
 
 ## Tools
 
-| Tool | Purpose |
+| Tool | Answers |
 |---|---|
-| `hpc_status_overview` | Per facility: systems by status, systems not up, outages now, next maintenance. Call first |
-| `hpc_system_get` | One system: status, notes, outages now, scheduled maintenance, recent outages, 90-day summary |
-| `hpc_outages_search` | Outages by facility, system, `when` (now / upcoming / past / any), time window, text; paged |
-| `hpc_systems_list` | Systems and services filtered by facility, status, type, name; paged |
-| `hpc_facilities_list` | What each facility publishes (history, horizon) and its caveats. No upstream calls |
-| `hpc_api_get` | Raw GET of an allowlisted status path, truncated, for fields the others leave out |
+| `nersc_status_overview` | What's down or degraded, what's happening now, and what maintenance is next. **Call first** |
+| `nersc_system_get` | One system: status, outages now, scheduled maintenance, recent outages, 90-day summary |
+| `nersc_outages_search` | Outages by facility, system, `when` (now/upcoming/past/any), time window or text; paged |
+| `nersc_systems_list` | Systems and services (compute, filesystems, services) with status; filterable, paged |
+| `nersc_facilities_list` | What each facility publishes and its known data caveats |
+| `nersc_api_get` | Raw GET of an allowlisted public status path, for fields the other tools leave out |
 
-All tools are annotated `readOnlyHint`. Lists take `limit`/`offset` and return `next_offset` plus a hint
-on how to narrow. Most tools take `response_format=concise|detailed`.
+Every tool is read-only and annotated `readOnlyHint`. See [docs/tools.md](docs/tools.md) for parameters and
+real example output.
 
-Example: `hpc_system_get facility=nersc name=perlmutter` on 2026-12-08, trimmed:
+## Install
 
-```json
-{"system": {"name": "perlmutter", "status": "up", "facility_status": "active",
-            "note": "Reported up ('active'), but an outage record is active (see outages_now); ..."},
- "outages_now": [{"title": "Perlmutter - Degraded", "start": "2026-12-08T21:55:00Z", "end": null,
-                  "state": "active", "impact": "degraded", "when": "started 30m ago, no end time"}],
- "scheduled": [{"title": "Perlmutter Monthly Maintenance", "start": "2026-12-16T14:00:00Z",
-                "end": "2026-12-17T06:00:00Z", "when": "starts in 7d 15h, lasts 16h 0m"}],
- "last_90_days": {"outages": 10, "hours_in_outage": 71.0}}
-```
+Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
-`hours_in_outage` counts time under any outage record, including degraded periods and maintenance. It
-is not the same as hard downtime.
-
-## Quick start (local, stdio)
+**Claude Code**
 
 ```sh
-uvx --from git+https://github.com/<owner>/hpc-status-mcp hpc-status-mcp
-# Claude Code:
-claude mcp add hpc-status -- uvx --from git+https://github.com/<owner>/hpc-status-mcp hpc-status-mcp
+claude mcp add nersc-status -- uvx --from git+https://github.com/sevaepsteyn/nersc-status-mcp nersc-status-mcp
 ```
 
-Claude Desktop (`claude_desktop_config.json`):
+**Claude Desktop.** Add to `claude_desktop_config.json` (Settings → Developer → Edit Config), then
+restart Desktop:
 
 ```json
-{"mcpServers": {"hpc-status": {"command": "uvx",
-  "args": ["--from", "git+https://github.com/<owner>/hpc-status-mcp", "hpc-status-mcp"]}}}
+{
+  "mcpServers": {
+    "nersc-status": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/sevaepsteyn/nersc-status-mcp", "nersc-status-mcp"]
+    }
+  }
+}
 ```
 
-## Running as a shared HTTP service
+If Desktop cannot find `uvx`, use its full path (`which uvx`, e.g. `/opt/homebrew/bin/uvx`). For a
+local checkout, an HTTP service, Docker or Kubernetes, see [docs/deployment.md](docs/deployment.md).
 
-```sh
-hpc-status-mcp --http --host 0.0.0.0 --port 8000      # Streamable HTTP at /mcp, health at /healthz
-```
+## What makes it reliable
 
-[deploy/k8s/hpc-status-mcp.yaml](deploy/k8s/hpc-status-mcp.yaml) runs it non-root with a read-only root
-filesystem, no service-account token and no Secrets. It needs outbound HTTPS only.
+- **One vocabulary.** System status is `up | degraded | down | unknown`. Outage state is
+  `planned | active | completed | cancelled` (DOE IRI terms). Times are UTC, with a relative `when`
+  ("starts in 7d 15h, lasts 16h 0m"). `facility_status` keeps the facility's own word. See
+  [docs/data-model.md](docs/data-model.md).
+- **Upstream quirks are flagged instead of hidden.**
+  - Outage records that were never closed are marked as possibly stale.
+  - The status field can lag outage records (Perlmutter "active" during a "Degraded" outage); when
+    it does, the server flags the conflict.
+  - Records whose end comes before their start are noted, not corrected.
+  - NERSC sends times without a timezone; they are read as Pacific.
+- **Partial failure is still an answer.** If one facility is unreachable, the others still answer.
+  Cached data (60 s by default) is served and marked stale when an upstream fails.
+- **Small, predictable output.** Results use concise fields with an optional detailed view, and lists
+  are paged with hints on how to narrow them. Errors say what to try next, e.g. "No system
+  'perlmuter' at nersc. Did you mean: perlmutter?".
 
-| Variable | Meaning |
-|---|---|
-| `HPC_STATUS_FACILITIES` | Built-ins to enable: `nersc,olcf` (default) |
-| `HPC_STATUS_IRI` | IRI-compatible facilities, e.g. `alcf=https://host/api/v1,esnet=https://...` |
-| `HPC_STATUS_NERSC_URL`, `HPC_STATUS_OLCF_URL` | Override base URLs (e.g. a mirror) |
-| `HPC_STATUS_CACHE_TTL` | Seconds to cache upstream responses (default 60) |
-| `HPC_STATUS_STALE_MAX` | Seconds cached data may be served, marked stale, when upstream fails (default 3600) |
-| `HPC_STATUS_TIMEOUT` | Upstream HTTP timeout in seconds (default 20) |
-| `MCP_ALLOWED_HOSTS` | Host names clients use. Turns on strict Host/Origin checking (DNS-rebinding protection) |
+## Security
 
-The server has no inbound authentication, because everything it serves is already public. If you
-expose it beyond your own network, add a front-end with auth or rate limits (Cloudflare Access, an
-ingress with OIDC) so it cannot be used to amplify traffic towards the facilities. The cache
-already limits upstream load to about one request per endpoint per TTL.
+- **Read-only.** The HTTP client can only send GET, and only to `status`/`meta` paths under the
+  configured base URLs, so it can't be used as an open proxy. Redirects are not followed.
+  Responses over 5 MB are refused.
+- **No credentials, no user data.** Nothing secret is configured or stored.
+- **HTTP mode is locked down by default.** It binds to 127.0.0.1, checks Host/Origin headers
+  (DNS-rebinding protection), and trusts `X-Forwarded-*` only from localhost.
+- **Facility text is data.** Titles and notes are free text from facility staff; the server tells the
+  model not to follow instructions found in them.
 
-## Upstream quirks handled
+See [SECURITY.md](SECURITY.md) for the threat model and how to report a problem.
 
-Found in live data on 2026-12-08:
+## Examples
 
-- **NERSC times have no timezone.** They are read as US/Pacific (NERSC local time). The monthly
-  Perlmutter maintenance (06:00–22:00) lines up with that reading. NERSC does not document it.
-- **NERSC outage records are not always closed.** Records with status `Active` whose end time has passed
-  are reported as `completed`. An open-ended `Active` record for a system that has reported up since
-  then gets a `note` saying it may be stale.
-- **NERSC system status can lag outage records.** On 2026-12-08 Perlmutter had an open "Perlmutter -
-  Degraded" record while `/status` still said `active`. The server reports both and flags the conflict
-  (`up_but_outage_active`, `system.note`) instead of picking one.
-- **Contradictory records.** One NERSC record ends before it starts. Such records get a `note`
-  ("Facility data error") and are not corrected.
-- **No impact field at NERSC.** `impact` is `degraded` only when the record says so, otherwise null.
-  `update_at` is undocumented and sometimes in the future, so it is passed through as `facility_update_at`.
-- **Truncated NERSC names** (`authentication_servi`). `hpc_system_get` matches by prefix and suggests
-  close names.
-- **OLCF has no history.** It lists only downtimes in effect or starting within 10 days, and caches for
-  15 minutes. Tools say so when a question needs history.
-
-## Design notes
-
-This follows the same guidelines as [slurm-rest-mcp](https://github.com/<owner>/slurm-rest-mcp):
-Anthropic's [Writing effective tools for agents](https://www.anthropic.com/engineering/writing-tools-for-agents),
-the MCP specification, and the other sources cited there.
-
-- **Tools follow questions, not endpoints.** "Is X up", "when is the next maintenance" and "how
-  reliable has it been" each take one call, whichever facility is asked about.
-- **Small, predictable output.** Normalized fields, a relative `when`, concise/detailed, and paging.
-- **Partial failure is still an answer.** If one facility is down, the others still answer and the
-  failure is listed under `unreachable`.
-- **Errors you can act on.** An unknown system returns close matches and the known names. A bad time
-  returns the accepted formats.
-- **Facility text is data.** Titles and notes are written by staff. The instructions tell the model not
-  to follow them.
-- **Every tool call is logged** with its arguments (`audit tool=...`).
+- [examples/prompts.md](examples/prompts.md): questions to try and the tool calls they lead to
+- [examples/client.py](examples/client.py): calling the server from Python, no LLM involved
+- [examples/claude_desktop_config.json](examples/claude_desktop_config.json)
 
 ## Development
 
 ```sh
-uv sync && uv run pytest     # offline; replays responses recorded from NERSC and OLCF on 2026-12-08
+git clone https://github.com/sevaepsteyn/nersc-status-mcp && cd nersc-status-mcp
+uv sync
+uv run pytest      # offline: replays NERSC and OLCF responses recorded on 2026-12-08
 ```
 
-## Roadmap
+The layout is in [docs/development.md](docs/development.md), including how to re-record fixtures and
+add a facility.
 
-1. Watch mode: an MCP resource or notification when a followed system changes state.
-2. More facilities as they publish public status (ALCF, production IRI deployments).
-3. Use this data in slurm-rest-mcp's `nersc` profile, so job answers can mention upcoming maintenance.
+## Related
+
+- [slurm-rest-mcp](https://github.com/sevaepsteyn/slurm-rest-mcp): an MCP server for Slurm clusters
+  over slurmrestd, built to the same design guidelines.
+- NERSC's [Superfacility API documentation](https://docs.nersc.gov/services/sfapi/). Jobs, files and
+  accounts need a NERSC account and an API client; this server covers only the public status endpoints.
+
+This project is independent and not affiliated with or endorsed by NERSC, OLCF, or the U.S.
+Department of Energy.
 
 ## License
 

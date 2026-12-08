@@ -13,8 +13,8 @@ import httpx
 import pytest
 import respx
 
-from hpc_status_mcp.config import NERSC_URL, OLCF_URL, Config
-from hpc_status_mcp.server import build_facilities, create_server
+from nersc_status_mcp.config import NERSC_URL, OLCF_URL, Config
+from nersc_status_mcp.server import build_facilities, create_server
 
 FIX = Path(__file__).parent / "fixtures"
 IRI_URL = "https://iri.test/api/v1"

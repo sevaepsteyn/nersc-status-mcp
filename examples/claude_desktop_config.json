@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "nersc-status": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/sevaepsteyn/nersc-status-mcp", "nersc-status-mcp"],
+      "env": {
+        "NERSC_STATUS_FACILITIES": "nersc,olcf"
+      }
+    }
+  }
+}

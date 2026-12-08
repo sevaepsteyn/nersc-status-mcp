@@ -7,6 +7,7 @@ only accepts paths matching its own allowlist, so the server cannot be used as a
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import time
 from dataclasses import dataclass
@@ -16,7 +17,7 @@ import httpx
 
 from . import __version__
 
-USER_AGENT = f"hpc-status-mcp/{__version__} (+https://modelcontextprotocol.io)"
+USER_AGENT = f"nersc-status-mcp/{__version__} (+https://modelcontextprotocol.io)"
 MAX_BYTES = 5_000_000
 
 
@@ -88,29 +89,32 @@ class GetClient:
             return Fetched(data, 0.0, False)
 
     async def _fetch(self, path: str) -> Any:
+        body = bytearray()
         try:
-            r = await self._http.get(path)
+            async with self._http.stream("GET", path) as r:
+                status = r.status_code
+                async for chunk in r.aiter_bytes():  # decoded bytes
+                    body += chunk
+                    if len(body) > MAX_BYTES:  # stop reading; never buffer an unbounded body
+                        raise UpstreamError(f"{self.label} sent more than {MAX_BYTES} bytes for {path}; refusing.")
         except httpx.HTTPError as e:
             raise UpstreamError(f"Cannot reach {self.label} at {self.base_url}: {e.__class__.__name__}: {e}") from e
-        if len(r.content) > MAX_BYTES:
-            raise UpstreamError(f"{self.label} returned {len(r.content)} bytes for {path}; refusing (> {MAX_BYTES}).")
-        if r.status_code == 404:
-            raise NotFound(f"{self.label}: {path} not found ({_detail(r)})", status=404)
-        if r.status_code >= 400:
-            raise UpstreamError(f"{self.label} returned HTTP {r.status_code} for {path}: {_detail(r)}",
-                                status=r.status_code)
         try:
-            return r.json()
+            data = json.loads(body)
         except ValueError:
-            raise UpstreamError(f"{self.label} returned a non-JSON body for {path} (HTTP {r.status_code}).",
-                                status=r.status_code) from None
+            data = None
+        if status == 404:
+            raise NotFound(f"{self.label}: {path} not found ({_detail(data, body)})", status=404)
+        if status >= 400:
+            raise UpstreamError(f"{self.label} returned HTTP {status} for {path}: {_detail(data, body)}", status=status)
+        if data is None:
+            raise UpstreamError(f"{self.label} returned a non-JSON body for {path} (HTTP {status}).", status=status)
+        return data
 
 
-def _detail(r: httpx.Response) -> str:
-    try:
-        d = r.json()
-    except ValueError:
-        return r.text[:200]
-    if isinstance(d, dict):
-        return str(d.get("detail") or d.get("message") or d)[:200]
-    return str(d)[:200]
+def _detail(data: Any, body: bytes) -> str:
+    if isinstance(data, dict):
+        return str(data.get("detail") or data.get("message") or data)[:200]
+    if data is not None:
+        return str(data)[:200]
+    return body[:200].decode("utf-8", "replace")

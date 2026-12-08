@@ -1,7 +1,7 @@
 [project]
-name = "hpc-status-mcp"
+name = "nersc-status-mcp"
 version = "0.1.0"
-description = "MCP server for public HPC facility status: NERSC Superfacility API, OLCF S3M and DOE IRI status endpoints"
+description = "MCP server for public NERSC system status (Superfacility API), with OLCF S3M and DOE IRI support"
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
@@ -20,8 +20,14 @@ dependencies = [
     "httpx>=0.28.1",
 ]
 
+[project.urls]
+Homepage = "https://github.com/sevaepsteyn/nersc-status-mcp"
+Documentation = "https://github.com/sevaepsteyn/nersc-status-mcp/tree/main/docs"
+Issues = "https://github.com/sevaepsteyn/nersc-status-mcp/issues"
+Changelog = "https://github.com/sevaepsteyn/nersc-status-mcp/blob/main/CHANGELOG.md"
+
 [project.scripts]
-hpc-status-mcp = "hpc_status_mcp.__main__:main"
+nersc-status-mcp = "nersc_status_mcp.__main__:main"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
