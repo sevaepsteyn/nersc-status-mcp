@@ -70,12 +70,14 @@ Found in live data on 2026-12-08:
 - **Times have no timezone.** NERSC sends values like `2026-12-16T06:00:00`. They are read as US/Pacific
   (NERSC local time): the monthly Perlmutter maintenance runs 06:00–22:00, which fits. NERSC does
   not document this.
-- **Records are not always closed.** Some `Active` records ended long ago and are reported as
-  `completed`. An open-ended `Active` record gets a `note` when its system has reported up since it
+- **Records are not always closed.** Some `Active` records ended long ago: a two-hour maintenance in
+  March 2026, and a CFS restripe whose work continued in follow-up records that were closed in July.
+  A record still `Active` after its `end_at` is reported as `completed` with a `note`, since the end
+  time alone cannot show whether work ran long. An open-ended `Active` record gets a `note` when its system has reported up since it
   started.
-- **Status lags outages.** During a "Perlmutter - Degraded" outage, `/status` still said `active`. The
-  server reports both and flags the system (`up_but_outage_active`, `system.note`). Later the status
-  moved to `degraded`.
+- **Status and outages can disagree.** For a few minutes after a "Perlmutter - Degraded" outage was
+  opened, `/status` still said `active`. Responses are cached for 30 s upstream, so short disagreements
+  are expected. The server reports both and flags the system (`up_but_outage_active`, `system.note`).
 - **Contradictory times.** One record ends before it starts. It gets a
   `"note": "Facility data error: end time is before start time."` and is left out of the 90-day totals.
 - **No impact field.** `impact` is `degraded` only when the title or notes say "degraded".

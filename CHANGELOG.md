@@ -9,6 +9,6 @@ First public release.
 - Facilities: NERSC Superfacility API `/status` (public), OLCF S3M `/status` (public), DOE IRI Facility
   API (experimental).
 - Normalized IRI-style vocabulary, UTC times, relative `when`.
-- Flags NERSC data quirks: unclosed records, status lagging outages, contradictory times, naive timezones.
+- Flags NERSC data quirks: unclosed records, status/outage disagreements, contradictory times, naive timezones.
 - GET-only client with path allowlist, response cap, TTL cache and stale fallback.
 - stdio and Streamable HTTP (Host/Origin checking on by default); Dockerfile; Kubernetes manifest.

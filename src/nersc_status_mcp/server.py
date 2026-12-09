@@ -131,7 +131,7 @@ def create_server(cfg: Config, facilities: dict[str, Facility] | None = None,
                 "facility": f.key,
                 "systems_by_status": _counts(s["status"] for s in systems),
                 "not_up": [_sys_concise(s) for s in systems if s["status"] != "up"],
-                "up_but_outage_active": _status_lags(systems, active),
+                "up_but_outage_active": _status_conflicts(systems, active),
                 "outages_now": [_outage_view(o, now_, "concise") for o in active],
                 "next_maintenance": [_outage_view(o, now_, "concise") for o in planned[:5]],
                 "more_planned": max(0, len(planned) - 5),
@@ -195,9 +195,9 @@ def create_server(cfg: Config, facilities: dict[str, Facility] | None = None,
         _annotate_open_records(outages, systems)
         mine = [o for o in outages if sys_["name"] in o["systems"]]
         active = [o for o in mine if o["state"] == "active"]
-        if _status_lags([sys_], active):
+        if _status_conflicts([sys_], active):
             sys_ = sys_ | {"note": f"Reported up ({sys_['facility_status']!r}), but an outage record is active "
-                                   "(see outages_now); the status field can lag outage records."}
+                                   "(see outages_now). The two sources disagree; check the outage details."}
         planned = sorted((o for o in mine if o["state"] == "planned"), key=lambda o: o["start"] or "")
         out: dict[str, Any] = envelope(trace, {}, now_) | {
             "system": sys_,
@@ -321,7 +321,7 @@ def _page(items: list, limit: int, offset: int, narrow_hint: str) -> dict:
     return out | {"items": window}
 
 
-def _status_lags(systems: list[dict], active: list[dict]) -> list[str]:
+def _status_conflicts(systems: list[dict], active: list[dict]) -> list[str]:
     """Systems reported 'up' that have an active outage record not already flagged as stale."""
     hit = {n for o in active if not o.get("note") for n in o["systems"]}
     return [s["name"] for s in systems if s["status"] == "up" and s["name"] in hit]

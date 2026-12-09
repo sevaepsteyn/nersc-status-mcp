@@ -72,7 +72,7 @@ that publish history, recent outages and a 90-day summary.
     "facility": "nersc", "name": "perlmutter", "description": "Perlmutter", "type": "compute",
     "status": "up", "facility_status": "active", "status_text": "System is active",
     "updated_at": "2026-12-01T19:30:00Z", "notes": [],
-    "note": "Reported up ('active'), but an outage record is active (see outages_now); the status field can lag outage records."
+    "note": "Reported up ('active'), but an outage record is active (see outages_now). The two sources disagree; check the outage details."
   },
   "outages_now": [{
     "title": "Perlmutter - Degraded", "start": "2026-12-08T21:55:00Z", "end": null, "state": "active",

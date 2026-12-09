@@ -206,3 +206,14 @@ def test_allowed_hosts_default_and_wildcard(monkeypatch):
     assert Config.from_env().allowed_hosts == ["localhost", "127.0.0.1", "[::1]"]
     monkeypatch.setenv("MCP_ALLOWED_HOSTS", "*")
     assert Config.from_env().allowed_hosts == []
+
+
+async def test_active_after_end_noted(server):
+    err, out = await call(server, "nersc_outages_search", system="community_filesystem", when="past",
+                          text="restripe", response_format="detailed")
+    assert not err, out
+    # The first restripe record was never closed; its follow-ups were.
+    by_start = {o["start"]: o for o in out["items"]}
+    assert "Still marked Active upstream" in by_start["2026-06-25T01:00:00Z"]["note"]
+    assert "note" not in by_start["2026-07-07T01:00:00Z"]
+    assert all(o["state"] == "completed" for o in out["items"])

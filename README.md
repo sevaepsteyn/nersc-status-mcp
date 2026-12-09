@@ -19,8 +19,7 @@ vocabulary, so the same questions work across facilities.
 You:    Is Perlmutter OK right now? I want to run a big job this week.
 Claude: (nersc_system_get facility=nersc name=perlmutter)
         Perlmutter has an open "Perlmutter - Degraded" outage that started 30 minutes ago
-        (engineers are investigating). NERSC's status field still says "active", but it often lags
-        the outage records. The next scheduled maintenance is Dec 16, 06:00-22:00 Pacific, in
+        (engineers are investigating), although NERSC's status field still says "active". The next scheduled maintenance is Dec 16, 06:00-22:00 Pacific, in
         7 days, so plan for your job to finish before then.
 ```
 
@@ -73,8 +72,8 @@ local checkout, an HTTP service, Docker or Kubernetes, see [docs/deployment.md](
   [docs/data-model.md](docs/data-model.md).
 - **Upstream quirks are flagged instead of hidden.**
   - Outage records that were never closed are marked as possibly stale.
-  - The status field can lag outage records (Perlmutter "active" during a "Degraded" outage); when
-    it does, the server flags the conflict.
+  - When a system is reported up while one of its outage records is active, the server flags the
+    conflict rather than picking a side.
   - Records whose end comes before their start are noted, not corrected.
   - NERSC sends times without a timezone; they are read as Pacific.
 - **Partial failure is still an answer.** If one facility is unreachable, the others still answer.

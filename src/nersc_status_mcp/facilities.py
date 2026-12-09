@@ -161,6 +161,7 @@ class Nersc(Facility):
         if state in ("planned", "active"):
             state = classify(start, end, now)  # the clock wins over a record nobody closed
         text = f"{o.get('description') or ''} {o.get('notes') or ''}".lower()
+        overran = raw.lower() == "active" and state == "completed"
         return checked({
             "facility": self.key,
             "systems": [o.get("name")],
@@ -176,7 +177,8 @@ class Nersc(Facility):
             # NERSC's update_at is undocumented and is sometimes in the future (a promised update time?).
             "facility_update_at": iso(utc(o.get("update_at"), self.tz)),
             "ticket": o.get("swo"),
-        })
+        } | ({"note": "Still marked Active upstream after its end time; reported as completed. If the work "
+                      "ran long, the facility did not update the end time."} if overran else {}))
 
 
 # ---------------------------------------------------------------- OLCF S3M
