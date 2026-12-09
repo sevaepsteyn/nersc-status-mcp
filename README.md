@@ -115,8 +115,6 @@ add a facility.
 
 ## Related
 
-- [slurm-rest-mcp](https://github.com/sevaepsteyn/slurm-rest-mcp): an MCP server for Slurm clusters
-  over slurmrestd, built to the same design guidelines.
 - NERSC's [Superfacility API documentation](https://docs.nersc.gov/services/sfapi/). Jobs, files and
   accounts need a NERSC account and an API client; this server covers only the public status endpoints.
 
